@@ -12,7 +12,8 @@ set -euo pipefail
 
 MIN_MEM_MB=300
 MAX_DISK_PCT=90
-DEFAULT_ENV_FILE="${HOME:-/root}/snippet-searcher-infra/.env"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEFAULT_ENV_FILE="$SCRIPT_DIR/../.env"
 CONFIG_FILE=/etc/newrelic-infra.yml
 KEY_FILE=/etc/apt/trusted.gpg.d/newrelic-infra.gpg
 LIST_FILE=/etc/apt/sources.list.d/newrelic-infra.list

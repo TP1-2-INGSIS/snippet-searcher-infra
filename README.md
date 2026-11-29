@@ -332,7 +332,7 @@ scp scripts/install-newrelic-infra.sh <usuario>@<host-prod>:~/snippet-searcher-i
 ssh <usuario>@<host-prod> 'cd ~/snippet-searcher-infra && sudo ./scripts/install-newrelic-infra.sh prod'
 ```
 
-(Si la VM ya tiene este script en su clon, basta el `sudo ./scripts/install-newrelic-infra.sh <dev|prod> [path-al-.env]`. Por defecto lee `~/snippet-searcher-infra/.env`.)
+(Si la VM ya tiene este script en su clon, basta el `sudo ./scripts/install-newrelic-infra.sh <dev|prod> [path-al-.env]`. Por defecto lee el `.env` de la raiz del repo donde esta el script (`<repo>/scripts/../.env`, no depende de `$HOME`, que con `sudo` es `/root`).)
 
 **Verificar** (en la VM):
 
