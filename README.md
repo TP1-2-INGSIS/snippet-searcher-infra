@@ -284,3 +284,17 @@ El workflow espera a que `redis`, `language-worker`, `assets-service` y `azurite
 ## Logs de nginx
 
 El `access_log` usa el formato `noquery` (`$request_method $path_noquery $server_protocol`), sin query string, porque el WebSocket lleva `?access_token=<JWT>`. El `error_log` esta en nivel `crit`: los errores de upstream (502, etc.) se loguean en nivel `error` con la request completa (incluido `?access_token=`), asi que no se escriben. Contrapartida: esos fallos siguen visibles por los codigos de estado del access log y por los logs propios de los servicios.
+
+### Request id (`X-Request-ID`)
+
+En `location /api/` (plantillas HTTP y HTTPS) nginx fija `proxy_set_header X-Request-ID $req_id` hacia `snippet-service` y devuelve el mismo valor al cliente (`add_header X-Request-ID $req_id always`, tambien en 4xx/5xx). `$req_id` es el `X-Request-ID` entrante si cumple `[A-Za-z0-9._-]{8,64}`; si no viene o es invalido, se usa el `$request_id` de nginx (32 hex). El access log lo incluye al final como `rid=<id>`, asi que se puede correlacionar una request del navegador con los logs de nginx y de los servicios. El formato sigue sin loguear la query string.
+
+## Observabilidad (New Relic)
+
+Los servicios Java (`snippet-service`, `language-service`, `language-worker`, `permission-service`, `assets-service`) usan la imagen base de `monitoring-config` con el agente de New Relic. Dev y prod reportan a la misma cuenta, asi que el ambiente va en el nombre y en un label:
+
+* `NEW_RELIC_APP_NAME: "<servicio> (${NR_ENV})"`, por ejemplo `snippet-service (prod)` o `language-worker (dev)`.
+* `NEW_RELIC_LABELS: "environment:${NR_ENV};service:<servicio>"`.
+* `NEW_RELIC_ENVIRONMENT` **no** se usa: selecciona una seccion de `newrelic.yml` (`development`, `test`, `staging`, `production`), no etiqueta el ambiente.
+
+**Paso manual (una vez por VM):** agregar al `.env` de cada VM la variable `NR_ENV` (esta en las plantillas `.env.*.example`): en la VM de dev `NR_ENV='dev'`, en la de prod `NR_ENV='prod'`. Si falta, el stack usa `prod` como default (y en `docker-compose.yml` local, `local`), por lo que una VM de dev sin la variable se mezclaria con prod. Despues, redeploy del stack para que los servicios tomen los nuevos nombres. Las apps anteriores sin sufijo (`snippet-service`, etc.) quedan sin datos en New Relic y se pueden borrar.
