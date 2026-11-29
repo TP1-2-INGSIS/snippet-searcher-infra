@@ -82,7 +82,7 @@ jobs:
       - name: Install WebSocket check dependency
         run: python3 -m pip install --quiet websockets==17.4
 
-      - name: Run 22-step multi-service E2E suite
+      - name: Run 24-step multi-service E2E suite
         env:
           TARGET_URL: ${{ inputs.target_url != '' && inputs.target_url || 'http://localhost:18080' }}
         run: ./scripts/e2e-smoke-test.sh "${TARGET_URL}"
