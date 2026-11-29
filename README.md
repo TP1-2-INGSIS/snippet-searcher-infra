@@ -70,7 +70,8 @@ snippet-searcher-infra/
 │       ├── 404.html             # Página de error corporativa 404
 │       └── 502.html             # Página de error 502 (Bad Gateway / upstream caído)
 ├── scripts/
-│   └── init-letsencrypt.sh      # Script de inicialización de certificados con DuckDNS
+│   ├── init-letsencrypt.sh      # Script de inicialización de certificados con DuckDNS
+│   └── install-newrelic-infra.sh # Instala/desinstala el agente de infraestructura de New Relic en la VM
 ├── docker-stack.yml             # Despliegue en Docker Swarm (Overlay network + Swarm Configs)
 ├── docker-compose.yml           # Despliegue local para desarrollo sin Swarm
 ├── .env.dev.example             # Plantilla del .env de la VM de dev (tags :dev)
@@ -298,3 +299,53 @@ Los servicios Java (`snippet-service`, `language-service`, `language-worker`, `p
 * `NEW_RELIC_ENVIRONMENT` **no** se usa: selecciona una seccion de `newrelic.yml` (`development`, `test`, `staging`, `production`), no etiqueta el ambiente.
 
 **Paso manual (una vez por VM):** agregar al `.env` de cada VM la variable `NR_ENV` (esta en las plantillas `.env.*.example`): en la VM de dev `NR_ENV='dev'`, en la de prod `NR_ENV='prod'`. Si falta, el stack usa `prod` como default (y en `docker-compose.yml` local, `local`), por lo que una VM de dev sin la variable se mezclaria con prod. Despues, redeploy del stack para que los servicios tomen los nuevos nombres. Las apps anteriores sin sufijo (`snippet-service`, etc.) quedan sin datos en New Relic y se pueden borrar.
+
+### Agente de infraestructura de New Relic (por VM)
+
+Complementa al APM de los servicios: el agente `newrelic-infra` corre en el host (Ubuntu) de cada VM, no en el stack, y se instala a mano con `scripts/install-newrelic-infra.sh`. No toca Docker, el stack, el `.env` ni el repo clonado.
+
+**Que recolecta:**
+
+| Evento | Contenido |
+|---|---|
+| `SystemSample` | CPU, memoria, swap, load average del host |
+| `StorageSample` | uso de disco y I/O por filesystem |
+| `NetworkSample` | trafico, paquetes y errores por interfaz |
+| `ContainerSample` | CPU, memoria e I/O de cada contenedor Docker (el agente detecta Docker solo, en modo root) |
+
+**Nombres y atributos (los dashboards y alertas de New Relic filtran por estos):**
+
+* `display_name`: `snippet-searcher-<env>` (`snippet-searcher-dev` / `snippet-searcher-prod`).
+* `custom_attributes`: `environment: <env>` y `project: snippet-searcher`.
+
+El script escribe `/etc/newrelic-infra.yml` (modo 600) con la `NEW_RELIC_LICENSE_KEY` del `.env` de la VM (nunca la imprime), instala el paquete desde el repo apt oficial segun el codename de Ubuntu, y habilita y reinicia el servicio. Antes de instalar verifica que haya al menos 300 MB de memoria disponible y que `/` este por debajo del 90 % (`--force` omite estos chequeos). Es idempotente: se puede volver a correr.
+
+**Instalar** (desde tu maquina, copiar el script y correrlo en cada VM; `<usuario>` y `<host>` son los de `DEPLOY_USER` y `DEV_HOST`/`PROD_HOST`):
+
+```sh
+# dev
+scp scripts/install-newrelic-infra.sh <usuario>@<host-dev>:~/snippet-searcher-infra/scripts/
+ssh <usuario>@<host-dev> 'cd ~/snippet-searcher-infra && sudo ./scripts/install-newrelic-infra.sh dev'
+
+# prod
+scp scripts/install-newrelic-infra.sh <usuario>@<host-prod>:~/snippet-searcher-infra/scripts/
+ssh <usuario>@<host-prod> 'cd ~/snippet-searcher-infra && sudo ./scripts/install-newrelic-infra.sh prod'
+```
+
+(Si la VM ya tiene este script en su clon, basta el `sudo ./scripts/install-newrelic-infra.sh <dev|prod> [path-al-.env]`. Por defecto lee el `.env` de la raiz del repo donde esta el script (`<repo>/scripts/../.env`, no depende de `$HOME`, que con `sudo` es `/root`).)
+
+**Verificar** (en la VM):
+
+```sh
+systemctl is-active newrelic-infra            # active
+sudo journalctl -u newrelic-infra --no-pager -n 20
+sudo stat -c '%a %U' /etc/newrelic-infra.yml  # 600 root
+```
+
+En New Relic: *Infrastructure > Hosts* debe aparecer `snippet-searcher-<env>` en unos minutos. Consulta NRQL de ejemplo: `FROM SystemSample SELECT average(cpuPercent) WHERE displayName = 'snippet-searcher-prod' AND environment = 'prod'` y `FROM ContainerSample SELECT count(*) FACET containerName WHERE environment = 'prod'`.
+
+**Desinstalar** (detiene el servicio, quita el paquete, el repo apt y `/etc/newrelic-infra.yml`):
+
+```sh
+sudo ./scripts/install-newrelic-infra.sh --uninstall
+```
