@@ -4,7 +4,7 @@ Los flujos más importantes de la plataforma. Los endpoints y mensajes son los d
 
 ## (a) Crear un snippet con validación
 
-El usuario crea el snippet (por editor, `POST /snippets`, o por archivo, `POST /snippets/upload`). Snippets valida el código con Language, lo lintea para fijar `lint_status`, guarda la metadata, sube el contenido a Assets y registra al owner en Permissions. Si es inválido, responde 422 con la regla, la línea y la columna. Si falla la subida a Assets o el alta del permiso, borra la metadata (y el contenido, si ya estaba subido) y responde 502. El contenido va a Assets con `SNIPPET_STORAGE=assets` (ver `ASSETS_SERVICE_URL`); con `database` queda en la columna `content`.
+El usuario crea el snippet (por editor, `POST /snippets`, o por archivo, `POST /snippets/upload`). Snippets exige una `description` no vacía (400 si falta), valida el código con Language, lo lintea para fijar `lint_status`, guarda la metadata, sube el contenido a Assets y registra al owner en Permissions. Si es inválido, responde 422 con la regla, la línea y la columna. Si falla la subida a Assets o el alta del permiso, borra la metadata (y el contenido, si ya estaba subido) y responde 502. El contenido va a Assets con `SNIPPET_STORAGE=assets` (ver `ASSETS_SERVICE_URL`); con `database` queda en la columna `content`.
 
 ```mermaid
 sequenceDiagram
@@ -15,7 +15,7 @@ sequenceDiagram
     participant A as Assets
     participant P as Permissions
 
-    U->>UI: nombre, descripción, lenguaje, versión, código
+    U->>UI: nombre, descripción (obligatoria), lenguaje, versión, código
     UI->>S: POST /api/snippets (JWT)
     S->>S: valida el JWT y extrae el sub
     S->>L: POST /languages/{lang}/validate
@@ -193,9 +193,9 @@ sequenceDiagram
 
 Códigos de cierre de Language: 1000 para `finished`, `stop`, errores del programa y timeout de input; 1008 para violaciones del protocolo y si no llega `start` a los 10 s; 1011 para "busy", el límite de 5 minutos y errores internos. El relay reenvía el código de Language, usa 1008 para sus propias fallas de autenticación o permiso, y manda `error` más 1011 si Language no responde, se corta o vence su idle.
 
-## (e) Correr un test
+## (e) Correr un test (streaming por WebSocket)
 
-El test (inputs y outputs esperados) vive en Snippets. Para correrlo, Snippets le pide a Language que ejecute el snippet con esos inputs y compara los outputs en orden. Se corre un test a la vez.
+El test (inputs y outputs esperados) vive en Snippets. La UI abre un WebSocket contra Snippets, que valida el token y el permiso, abre otro hacia Language (el mismo `/languages/{lang}/run` de la ejecución interactiva) y hace de "usuario" automático: contesta cada `input-request` con el siguiente input del test y reenvía cada `output` a la UI apenas llega. Al terminar compara los outputs en orden y manda un `result`. Si faltan inputs, el test queda `FAILED` con el mensaje "El test no tiene suficientes inputs". El endpoint REST `POST /snippets/{id}/tests/{testId}/run` sigue existiendo (respuesta única, sin streaming).
 
 ```mermaid
 sequenceDiagram
@@ -207,19 +207,41 @@ sequenceDiagram
     participant L as Language
 
     U->>UI: Run test
-    UI->>S: POST /api/snippets/{id}/tests/{testId}/run
+    UI->>S: WSS /api/snippets/{id}/tests/{testId}/run?access_token=JWT
+    S->>S: valida el JWT
     S->>P: GET /permissions/check?userId&snippetId&action=READ
-    P-->>S: allowed
-    S->>A: GET /v1/assets/{snippetId}
-    A-->>S: contenido
-    S->>L: POST /languages/{lang}/test {content, version, inputs, expectedOutputs}
-    L->>L: ejecuta y compara los println en orden
-    L-->>S: {passed, outputs, errorMessage}
-    S-->>UI: 200 {passed, outputs}
-    UI-->>U: muestra el output y Pass o Fail
+    alt sin autenticación o sin permiso
+        S-->>UI: cierre 1008
+    else autorizado
+        S->>A: GET /v1/assets/{snippetId}
+        A-->>S: contenido
+        S->>L: WS /languages/{lang}/run
+        S->>L: {type: start, content, version}
+        loop mientras el programa corre
+            L-->>S: {type: output, value}
+            S-->>UI: {type: output, value}
+            UI-->>U: muestra el output en vivo
+            opt el programa pide un input
+                L-->>S: {type: input-request, prompt}
+                alt quedan inputs en el test
+                    S->>L: {type: input, value} (el siguiente del test)
+                else se acabaron los inputs
+                    S->>L: {type: stop}
+                    Note over S: FAILED, "El test no tiene suficientes inputs"
+                end
+            end
+        end
+        L-->>S: {type: finished}
+        S->>S: compara actualOutputs con expectedOutputs y guarda lastStatus
+        S-->>UI: {type: result, testId, status PASSED o FAILED, expectedOutputs, actualOutputs, error}
+        S-->>UI: cierre 1000
+        UI-->>U: Pass o Fail
+    end
+    opt falla de infraestructura (Language no responde, se corta, Assets)
+        S-->>UI: {type: error, message}
+        S-->>UI: cierre 1011
+    end
 ```
-
-Al editar un snippet, Snippets corre todos sus tests de forma sincrónica después de guardar. El resultado de los tests no modifica el update (US16).
 
 ## (f) Revalidación cuando cambia la versión del parser
 
@@ -249,3 +271,81 @@ sequenceDiagram
         J->>J: no hace nada
     end
 ```
+
+## (g) Editar un snippet y correr sus tests automáticamente (US16)
+
+Al actualizar el contenido (`PUT /snippets/{id}` o `/upload`), Snippets valida y guarda, deja todos los tests del snippet en `PENDING` dentro de la misma transacción y responde sin esperar. Después del commit, un listener asíncrono corre cada test contra Language y actualiza su `lastStatus`. Es tolerante a fallos: si un test falla por infraestructura o por inputs insuficientes, queda `FAILED` y se sigue con el resto. La UI ve `PENDING` y luego `PASSED` o `FAILED` consultando `GET /snippets/{id}/tests`.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant UI as UI
+    participant S as Snippets
+    participant DB as snippets-db
+    participant W as Ejecutor async (Snippets, tras el commit)
+    participant L as Language
+
+    U->>UI: guarda el snippet editado
+    UI->>S: PUT /api/snippets/{id} (JWT)
+    S->>S: permiso de escritura, valida con Language y lintea
+    S->>DB: guarda el contenido y marca los tests en PENDING
+    S-->>UI: 200 con el snippet (no espera a los tests)
+    Note over S,W: AFTER_COMMIT: se dispara la ejecución asíncrona
+    S-)W: tests del snippet
+    loop por cada test, uno a la vez
+        W->>L: WS /languages/{lang}/run (inputs del test)
+        alt corre bien
+            L-->>W: outputs y finished
+            W->>DB: lastStatus = PASSED o FAILED (según la comparación)
+        else falla la ejecución o faltan inputs
+            W->>DB: lastStatus = FAILED con el error
+        end
+    end
+    UI->>S: GET /api/snippets/{id}/tests (polling)
+    S-->>UI: lastStatus PENDING
+    UI->>S: GET /api/snippets/{id}/tests
+    S-->>UI: lastStatus PASSED o FAILED
+```
+
+El resultado de los tests no modifica ni revierte el update: si un test falla, el contenido nuevo igual queda guardado.
+
+## (h) Descargar el original o el formateado (US13)
+
+`GET /snippets/{id}/download` (con `?formatted=true` para la versión formateada) exige permiso `READ`. El original sale tal cual de Assets. Para el formateado, `DownloadService` usa `formattedContent` si ya está guardado (lo deja el flujo asíncrono del diagrama c); si no, formatea al vuelo con las reglas `FORMAT` del **owner** del snippet, no las de quien descarga. El nombre del archivo es `<nombre>.<extensión del lenguaje>` y la respuesta va con `Content-Disposition: attachment`.
+
+```mermaid
+sequenceDiagram
+    actor U as Usuario
+    participant UI as UI
+    participant S as Snippets
+    participant P as Permissions
+    participant DB as snippets-db
+    participant A as Assets
+    participant L as Language
+
+    U->>UI: Descargar (original o formateado)
+    UI->>S: GET /api/snippets/{id}/download[?formatted=true] (JWT)
+    S->>P: GET /permissions/check?userId&snippetId&action=READ
+    alt sin permiso
+        P-->>S: denegado
+        S-->>UI: 403 o 404
+    else autorizado
+        S->>DB: lee la metadata del snippet
+        alt formatted=false
+            S->>A: GET /v1/assets/{snippetId}
+            A-->>S: contenido original
+        else formatted=true y hay formattedContent
+            DB-->>S: formattedContent
+        else formatted=true y no hay formattedContent
+            S->>DB: reglas FORMAT del owner
+            S->>A: GET /v1/assets/{snippetId}
+            A-->>S: contenido original
+            S->>L: POST /languages/{lang}/format {content, version, reglas del owner}
+            L-->>S: contenido formateado
+        end
+        S-->>UI: 200 archivo adjunto (Content-Disposition)
+        UI-->>U: guarda el archivo
+    end
+```
+
+El original nunca se modifica: `content` y `formatted_content` son campos separados (T4).

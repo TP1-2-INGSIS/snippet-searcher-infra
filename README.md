@@ -267,13 +267,16 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 
 ## Cobertura del e2e
 
-`scripts/e2e-smoke-test.sh` (22 pasos, corre en `.github/workflows/e2e.yml` contra el stack de `docker-compose.e2e.yml` con imagenes `:latest`) cubre: UI y proxy, lenguajes, CRUD de snippets, listado y detalle, descarga, compartir y permisos (404/403/409), tests de snippets y su ejecucion, reglas de lint y formato, y los flujos nuevos:
+`scripts/e2e-smoke-test.sh` (24 pasos, corre en `.github/workflows/e2e.yml` contra el stack de `docker-compose.e2e.yml` con imagenes `:latest`; los checks nuevos de US9/US16 requieren la imagen de snippet-service publicada con esos cambios) cubre: UI y proxy, lenguajes, CRUD de snippets, listado y detalle, descarga, compartir y permisos (404/403/409), tests de snippets y su ejecucion, reglas de lint y formato, y los flujos nuevos:
 
 * **Formato a demanda:** `POST /api/snippets/format` (200 con `content`; 422 con violaciones).
 * **Validacion real:** crear un snippet invalido devuelve 422 con `rule`/`line`/`column`.
 * **Reglas asincronas:** `PUT /api/rules/printscript/lint` responde 202 con `queued >= 1` y el script hace polling (hasta 60 s) de `lintStatus` hasta `COMPLIANT`/`NON_COMPLIANT`: prueba el viaje por Redis y el worker.
 * **Descarga:** el original es identico a lo subido (y no cambia tras bajar el formateado).
 * **Ejecucion interactiva:** `scripts/e2e-ws-check.py` (requiere `pip install websockets`) abre `/api/snippets/{id}/run?userId=...`, espera `input-request`, manda el input, verifica `output`, `finished` y cierre 1000; un usuario sin acceso debe recibir handshake rechazado o cierre 1008.
+* **Descripcion obligatoria:** crear un snippet sin `description` devuelve 400.
+* **Test run en streaming:** `scripts/e2e-ws-check.py` abre `/api/snippets/{id}/tests/{testId}/run?userId=...` y verifica que llegue al menos un `output` antes del `result`, con estado `PASSED`; con inputs insuficientes el `result` es `FAILED` ("El test no tiene suficientes inputs").
+* **Auto-tests (US16):** tras `PUT /api/snippets/{id}` los tests pasan a `PENDING` y el script hace polling (hasta 60 s) hasta `PASSED`/`FAILED`.
 * **Revalidacion:** `POST /api/snippets/revalidate` responde 202 `{queued}` y los estados se vuelven a resolver.
 
 El workflow espera a que `redis`, `language-worker`, `assets-service` y `azurite` esten corriendo antes del smoke test.
