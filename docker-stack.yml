@@ -72,6 +72,8 @@ services:
       ASSETS_SERVICE_URL: "http://assets-service:8080"
       SNIPPET_STORAGE: "assets"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
+      NEW_RELIC_APP_NAME: "snippet-service (${NR_ENV:-prod})"
+      NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:snippet-service"
     networks:
       - backend
     deploy:
@@ -85,6 +87,8 @@ services:
       APP_MODE: "web"
       REDIS_URL: "redis://redis:6379"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
+      NEW_RELIC_APP_NAME: "language-service (${NR_ENV:-prod})"
+      NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-service"
     networks:
       - backend
     deploy:
@@ -101,6 +105,8 @@ services:
       REDIS_STREAM_CONSUMER: "worker-{{.Task.Slot}}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
+      NEW_RELIC_APP_NAME: "language-worker (${NR_ENV:-prod})"
+      NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-worker"
     networks:
       - backend
     deploy:
@@ -143,6 +149,8 @@ services:
       AUTH0_MGMT_CLIENT_SECRET: "${AUTH0_MGMT_CLIENT_SECRET:-}"
       USERS_PROVIDER: "auth0"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
+      NEW_RELIC_APP_NAME: "permission-service (${NR_ENV:-prod})"
+      NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:permission-service"
     networks:
       - backend
     deploy:
@@ -162,6 +170,8 @@ services:
       AZURE_STORAGE_CONTAINER: "${AZURE_STORAGE_CONTAINER:-snippets}"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
+      NEW_RELIC_APP_NAME: "assets-service (${NR_ENV:-prod})"
+      NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:assets-service"
     networks:
       - backend
     deploy:
