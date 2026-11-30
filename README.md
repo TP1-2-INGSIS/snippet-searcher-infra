@@ -313,7 +313,7 @@ El workflow espera a que `redis`, `language-worker`, `assets-service` y `azurite
 | permission-service, language-service, assets-service | igual | stop-first |
 | ui | `wget -q --spider http://127.0.0.1/` (30s / 5s / 3, `start_period` 10s) | start-first |
 | proxy | `wget -q --spider http://127.0.0.1/nginx-health` (puerto 80, solo desde 127.0.0.1) | start-first |
-| language-worker | sin healthcheck (pendiente) | default |
+| language-worker | igual (en modo worker solo sirve Actuator; liveness cae si el consumidor muere o quedan hilos del motor trabados) | stop-first, una réplica a la vez |
 
 Todos los que tienen healthcheck usan `update_config` con `parallelism: 1`, `failure_action: rollback` y `monitor: 60s`, y `rollback_config` con `failure_action: pause`: si la tarea nueva no queda healthy, Swarm vuelve sola a la Spec anterior. Una tarea cuenta en `docker stack services` recién cuando está healthy, por eso el deploy espera hasta ~6 min. Requiere imágenes con Actuator (`/actuator/health/liveness`) y `curl` (imagen base de `monitoring-config`). Justificación de los números y de stop-first/start-first: decisión H6.
 

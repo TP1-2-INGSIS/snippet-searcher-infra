@@ -216,6 +216,15 @@ services:
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-worker"
     networks:
       - backend
+    # En modo worker la app solo sirve Actuator en 8080 (sin API ni token). Su liveness pasa a DOWN
+    # si el hilo consumidor de Redis muere o si quedan hilos del motor trabados tras un timeout, asi
+    # que Swarm reinicia la replica en lugar de dejarla viva sin consumir. Ver docs/decisiones.md (H6).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 240s
     deploy:
       replicas: 2
       resources:
@@ -223,6 +232,20 @@ services:
           memory: 768M
       restart_policy:
         condition: any
+      # Una replica a la vez y stop-first: la otra sigue consumiendo mientras se actualiza la primera.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: stop-first
+        failure_action: pause
+        monitor: 60s
 
   redis:
     image: redis:7-alpine

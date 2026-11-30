@@ -15,7 +15,7 @@ Preferir **fix forward** (un commit nuevo) si el arreglo es trivial y el CD lo d
 ## 2. Automático vs manual
 
 - **Automático (Swarm):** cada servicio con healthcheck tiene `update_config.failure_action: rollback`. Si la tarea nueva no queda *healthy* (o se cae dentro de la ventana `monitor`), Swarm vuelve solo a la Spec anterior y el CD del servicio falla con `rollback_completed`. Solo cubre fallas de arranque/health, **no** bugs funcionales: esos requieren rollback manual.
-- language-worker no tiene healthcheck ni `update_config`: Swarm no lo revierte solo; si el CD de Language falla en language-service, revisar que el worker quedó en la misma imagen (`rollback.sh language <tag>`).
+- language-worker tiene su propio healthcheck y `update_config`, pero Swarm lo revierte por separado de language-service: si el CD de Language falla en uno, revisar que los dos quedaron en la misma imagen (`rollback.sh language <tag>`).
 - **Manual (preferido): GitHub Actions** > *Rollback* > *Run workflow*: ambiente, servicio y tag opcional. Queda registrado quién, qué y cuándo. Comparte el grupo de concurrencia con *Deploy*.
 - **Manual en la VM:** `./scripts/rollback.sh <servicio> [<tag>]` desde `~/snippet-searcher-infra` (mismo script que usa el workflow).
 
