@@ -280,6 +280,7 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
     curl -I http://<dominio>                        # 301 -> https
     curl -I https://<dominio>                       # 200 (UI) con Strict-Transport-Security y Content-Security-Policy(-Report-Only)
     curl -s -o /dev/null -w '%{http_code}\n' https://<dominio>/api/languages   # 401 sin token (200 si hay identidad por header)
+    curl -s https://<dominio>/api/actuator/health   # {"status":"UP"}
     docker run --rm -v snippet-searcher_certbot_conf:/etc/letsencrypt certbot/certbot certificates
     ./scripts/e2e-smoke-test.sh https://<dominio>   # opcional, si el ambiente lo soporta
     ```
@@ -291,6 +292,7 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 
 `scripts/e2e-smoke-test.sh` (24 pasos, corre en `.github/workflows/e2e.yml` contra el stack de `docker-compose.e2e.yml` con imagenes `:latest`; los checks nuevos de US9/US16 requieren la imagen de snippet-service publicada con esos cambios) cubre: UI y proxy, lenguajes, CRUD de snippets, listado y detalle, descarga, compartir y permisos (404/403/409), tests de snippets y su ejecucion, reglas de lint y formato, y los flujos nuevos:
 
+* **Health:** `GET /api/actuator/health` por el proxy, sin identidad, responde 200 con `status: UP` (paso 14). Los PRs a `dev` corren contra las imágenes `:dev`; `main` y las corridas manuales, contra `:latest`.
 * **Formato a demanda:** `POST /api/snippets/format` (200 con `content`; 422 con violaciones).
 * **Validacion real:** crear un snippet invalido devuelve 422 con `rule`/`line`/`column`.
 * **Reglas asincronas:** `PUT /api/rules/printscript/lint` responde 202 con `queued >= 1` y el script hace polling (hasta 60 s) de `lintStatus` hasta `COMPLIANT`/`NON_COMPLIANT`: prueba el viaje por Redis y el worker.
@@ -302,6 +304,23 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 * **Revalidacion:** `POST /api/snippets/revalidate` responde 202 `{queued}` y los estados se vuelven a resolver.
 
 El workflow espera a que `redis`, `language-worker`, `assets-service` y `azurite` esten corriendo antes del smoke test.
+
+## Healthchecks y updates en Swarm
+
+| Servicio | Healthcheck | Orden de update |
+|---|---|---|
+| snippet-service | `curl -fsS http://localhost:8080/actuator/health/liveness` (15s / 10s / 5 reintentos, `start_period` 240s) | start-first |
+| permission-service, language-service, assets-service | igual | stop-first |
+| ui | `wget -q --spider http://127.0.0.1/` (30s / 5s / 3, `start_period` 10s) | start-first |
+| proxy | `wget -q --spider http://127.0.0.1/nginx-health` (puerto 80, solo desde 127.0.0.1) | start-first |
+| language-worker | igual (en modo worker solo sirve Actuator; liveness cae si el consumidor muere o quedan hilos del motor trabados) | stop-first, una réplica a la vez |
+
+Todos los que tienen healthcheck usan `update_config` con `parallelism: 1`, `failure_action: rollback` y `monitor: 60s`, y `rollback_config` con `failure_action: pause`: si la tarea nueva no queda healthy, Swarm vuelve sola a la Spec anterior. Una tarea cuenta en `docker stack services` recién cuando está healthy, por eso el deploy espera hasta ~6 min. Requiere imágenes con Actuator (`/actuator/health/liveness`) y `curl` (imagen base de `monitoring-config`). Justificación de los números y de stop-first/start-first: decisión H6.
+
+```sh
+docker ps --format '{{.Names}} {{.Status}}'      # (healthy) / (health: starting)
+docker inspect --format '{{json .State.Health}}' <contenedor>
+```
 
 ## Headers de seguridad (nginx)
 

@@ -89,8 +89,10 @@ jobs:
           # conserva la que corre (la que dejo su CD o un rollback) salvo que el .env la fije.
           bash scripts/stack-deploy.sh
 
-          echo "Esperando convergencia de los servicios (max ~3 min)..."
-          for _ in $(seq 1 36); do
+          # Con healthchecks una tarea cuenta recien cuando esta healthy; varias JVM reiniciando a la vez
+          # (start_period 240s) pueden tardar mas de 3 min.
+          echo "Esperando convergencia de los servicios (max ~6 min)..."
+          for _ in $(seq 1 72); do
             bad=$(docker stack services snippet-searcher --format '{{.Name}} {{.Replicas}}' \
               | awk '{split($2, r, "/"); if (r[1] != r[2]) print $1 " " $2}')
             [ -z "$bad" ] && break
