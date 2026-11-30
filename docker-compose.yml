@@ -87,7 +87,9 @@ services:
       # Secreto de las llamadas internas; en local alcanza el valor de ejemplo (no es un secreto).
       INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-local-internal-token-not-a-secret-0123456789}"
       INGSIS_EXECUTION_TIMEOUT: "${INGSIS_EXECUTION_TIMEOUT:-10s}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-worker (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:language-worker"
@@ -149,7 +151,9 @@ services:
       AZURE_STORAGE_CONTAINER: "${AZURE_STORAGE_CONTAINER:-snippets}"
       # Secreto de las llamadas internas; en local alcanza el valor de ejemplo (no es un secreto).
       INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-local-internal-token-not-a-secret-0123456789}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "assets-service (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:assets-service"

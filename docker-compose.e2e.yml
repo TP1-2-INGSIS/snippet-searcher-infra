@@ -64,7 +64,9 @@ services:
       REDIS_STREAM_CONSUMER: "worker-1"
       # Token fijo de prueba (no es un secreto): las imagenes nuevas exigen INTERNAL_API_TOKEN.
       INTERNAL_API_TOKEN: "e2e-internal-token-not-a-secret-0123456789abcdef"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
     networks:
       - e2e-backend
     depends_on:
@@ -113,7 +115,9 @@ services:
       AZURE_STORAGE_CONTAINER: "snippets"
       # Token fijo de prueba (no es un secreto): las imagenes nuevas exigen INTERNAL_API_TOKEN.
       INTERNAL_API_TOKEN: "e2e-internal-token-not-a-secret-0123456789abcdef"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
     networks:
       - e2e-backend
     depends_on:
