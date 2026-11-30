@@ -108,7 +108,7 @@ check_security() {
   expect_line "$label" "$h" "referrer-policy: strict-origin-when-cross-origin"
   expect_line "$label" "$h" "permissions-policy: .*camera=\(\).*microphone=\(\).*"
   expect_line "$label" "$h" "server: nginx"
-  expect_line "$label" "$h" "$csp: default-src 'self'; script-src 'self'; .*connect-src 'self' wss://$DOMAIN ?$auth0; frame-src ?$auth0; frame-ancestors 'none'; .*"
+  expect_line "$label" "$h" "$csp: default-src 'self'; script-src 'self'; .*connect-src 'self' wss://$DOMAIN ?$auth0; frame-src ?$auth0; object-src 'none'; .*frame-ancestors 'none'; upgrade-insecure-requests"
   if [ "$csp" = "content-security-policy" ]; then other="content-security-policy-report-only"; else other="content-security-policy"; fi
   expect_count "$label" "$h" "$other" 0
 }
