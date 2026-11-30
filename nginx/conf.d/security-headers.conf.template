@@ -9,12 +9,13 @@
 add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
 # CSP derivada de printscript-ui (fuente y build): bundle de Vite sin inline (script 'self'),
-# <style> de emotion/MUI ('unsafe-inline' solo en style-src), avatares de Auth0 (Gravatar con
-# fallback a cdn.auth0.com, Google y GitHub social), token y silent auth de Auth0
+# <style> de emotion/MUI ('unsafe-inline' solo en style-src), avatares de Auth0 (Gravatar, que
+# sirve el avatar por defecto de cdn.auth0.com a traves de su proxy i0-i2.wp.com; Google y GitHub
+# social), token y silent auth de Auth0
 # (connect-src/frame-src) y los WebSocket de /api en el mismo origen (wss explicito: Safari viejo
 # no lo cubre con 'self'). Sin 'unsafe-eval': zod 4 lo prueba una vez y sigue sin eval.
 # CSP_MODE=report-only (default) solo reporta en la consola del navegador; enforce bloquea.
-add_header ${CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://s.gravatar.com https://cdn.auth0.com https://*.googleusercontent.com https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self' wss://${DOMAIN} ${AUTH0_ORIGIN}; frame-src ${AUTH0_ORIGIN}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+add_header ${CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://s.gravatar.com https://i0.wp.com https://i1.wp.com https://i2.wp.com https://cdn.auth0.com https://*.googleusercontent.com https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self' wss://${DOMAIN} ${AUTH0_ORIGIN}; frame-src ${AUTH0_ORIGIN}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
 
 add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
