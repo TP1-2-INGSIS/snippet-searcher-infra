@@ -85,9 +85,9 @@ jobs:
           cd ~/snippet-searcher-infra
           git fetch origin "$BRANCH"
           git checkout -B "$BRANCH" "origin/$BRANCH"
-          # El .env vive solo en la VM; valores entre comillas simples (ver README)
-          set -a; . ./.env; set +a
-          docker stack deploy -c docker-stack.yml --with-registry-auth snippet-searcher
+          # Carga el .env de la VM y despliega SIN cambiar la imagen de los servicios de aplicacion:
+          # conserva la que corre (la que dejo su CD o un rollback) salvo que el .env la fije.
+          bash scripts/stack-deploy.sh
 
           echo "Esperando convergencia de los servicios (max ~3 min)..."
           for _ in $(seq 1 36); do

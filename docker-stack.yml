@@ -109,7 +109,9 @@ services:
         condition: any
 
   language-worker:
-    image: ${LANGUAGE_SERVICE_IMAGE:-ghcr.io/tp1-2-ingsis/language-service:latest}
+    # Misma imagen que language-service, con variable propia para que el deploy conserve la que
+    # corre en cada uno (pueden diferir tras un rollback de uno solo). Ver deploy.yml.
+    image: ${LANGUAGE_WORKER_IMAGE:-ghcr.io/tp1-2-ingsis/language-service:latest}
     environment:
       APP_MODE: "worker"
       REDIS_URL: "redis://redis:6379"
