@@ -38,6 +38,16 @@ server {
         root /var/www/certbot;
     }
 
+    # Healthcheck del proxy (Swarm): solo desde el propio contenedor, sin depender del certificado.
+    location = /nginx-health {
+        allow 127.0.0.1;
+        deny all;
+        access_log off;
+        default_type text/plain;
+        return 200 "ok
+";
+    }
+
     location / {
         return 301 https://$host$request_uri;
     }

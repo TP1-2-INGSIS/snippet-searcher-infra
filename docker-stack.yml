@@ -30,10 +30,31 @@ services:
       - ./nginx:/nginx-src:ro
       - certbot_conf:/etc/letsencrypt
       - certbot_www:/var/www/certbot
+    # /nginx-health en el puerto 80 (solo 127.0.0.1): no depende del certificado ni de los upstreams.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      # start-first: nginx ocupa unos MB y el routing mesh reparte los puertos publicados entre las dos tareas; sin corte.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: start-first
+        failure_action: pause
+        monitor: 60s
 
   # Renueva los certificados Let's Encrypt (webroot compartido con nginx).
   certbot:
@@ -55,10 +76,31 @@ services:
     image: ${UI_IMAGE:-ghcr.io/tp1-2-ingsis/printscript-ui:latest}
     networks:
       - backend
+    # wget de busybox (imagen nginx:alpine) a 127.0.0.1: el nginx de la UI escucha solo en IPv4.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      # start-first: nginx estatico, unos MB; la UI no se corta en cada deploy.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: start-first
+        failure_action: pause
+        monitor: 60s
 
   snippet-service:
     image: ${SNIPPET_SERVICE_IMAGE:-ghcr.io/tp1-2-ingsis/snippet-service:latest}
@@ -84,10 +126,33 @@ services:
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:snippet-service"
     networks:
       - backend
+    # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
+    # matar tareas). start_period cubre un arranque en frio de varias JVM + agente de New Relic a la
+    # vez en la VM; un exito lo termina antes. Ver docs/decisiones.md (H6).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 240s
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      # start-first solo aca: es la puerta de la API (sin el, todo /api cae durante el arranque) y una JVM extra (~0,5 GB) entra en el ~1 GB libre. Las demas JVM van stop-first.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: start-first
+        failure_action: pause
+        monitor: 60s
 
   language-service:
     image: ${LANGUAGE_SERVICE_IMAGE:-ghcr.io/tp1-2-ingsis/language-service:latest}
@@ -103,10 +168,33 @@ services:
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-service"
     networks:
       - backend
+    # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
+    # matar tareas). start_period cubre un arranque en frio de varias JVM + agente de New Relic a la
+    # vez en la VM; un exito lo termina antes. Ver docs/decisiones.md (H6).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 240s
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      # stop-first: con ~1 GB libre no entran dos JVM extra si un deploy de infra reinicia varios servicios a la vez.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: stop-first
+        failure_action: pause
+        monitor: 60s
 
   language-worker:
     # Misma imagen que language-service, con variable propia para que el deploy conserve la que
@@ -174,10 +262,33 @@ services:
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:permission-service"
     networks:
       - backend
+    # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
+    # matar tareas). start_period cubre un arranque en frio de varias JVM + agente de New Relic a la
+    # vez en la VM; un exito lo termina antes. Ver docs/decisiones.md (H6).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 240s
     deploy:
       replicas: 1
       restart_policy:
         condition: any
+      # stop-first: con ~1 GB libre no entran dos JVM extra si un deploy de infra reinicia varios servicios a la vez.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: stop-first
+        failure_action: pause
+        monitor: 60s
 
   assets-service:
     image: ${ASSETS_SERVICE_IMAGE:-ghcr.io/tp1-2-ingsis/assets:latest}
@@ -199,6 +310,15 @@ services:
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:assets-service"
     networks:
       - backend
+    # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
+    # matar tareas). start_period cubre un arranque en frio de varias JVM + agente de New Relic a la
+    # vez en la VM; un exito lo termina antes. Ver docs/decisiones.md (H6).
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/liveness"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 240s
     deploy:
       replicas: 1
       resources:
@@ -206,6 +326,20 @@ services:
           memory: 512M
       restart_policy:
         condition: any
+      # stop-first: con ~1 GB libre no entran dos JVM extra si un deploy de infra reinicia varios servicios a la vez.
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: stop-first
+        failure_action: rollback
+        monitor: 60s
+        max_failure_ratio: 0
+      rollback_config:
+        parallelism: 1
+        delay: 0s
+        order: stop-first
+        failure_action: pause
+        monitor: 60s
 
   assets-db:
     image: postgres:16-alpine
