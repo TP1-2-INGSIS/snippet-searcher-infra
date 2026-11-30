@@ -22,6 +22,10 @@ services:
     entrypoint: ["/bin/sh", "/nginx-src/entrypoint.sh"]
     environment:
       DOMAIN: "${DOMAIN}"
+      # Headers de seguridad (nginx/conf.d/security-headers.conf.template): origen de Auth0 que
+      # usa la UI (dominio del tenant, sin https://) y modo de la CSP: report-only | enforce.
+      AUTH0_DOMAIN: "${AUTH0_DOMAIN:-}"
+      CSP_MODE: "${CSP_MODE:-report-only}"
     volumes:
       - ./nginx:/nginx-src:ro
       - certbot_conf:/etc/letsencrypt

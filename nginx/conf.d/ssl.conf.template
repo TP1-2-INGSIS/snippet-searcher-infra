@@ -23,6 +23,9 @@ map $http_upgrade $connection_upgrade {
     '' close;
 }
 
+# No publicar la version de nginx (header Server y paginas de error).
+server_tokens off;
+
 # Redirección obligatoria HTTP -> HTTPS + Desafío ACME Certbot
 server {
     listen 80;
@@ -55,17 +58,25 @@ server {
     ssl_prefer_server_ciphers on;
     ssl_ciphers HIGH:!aNULL:!MD5;
 
+    # Red de seguridad para respuestas que no llegan a una location (p. ej. 400) y para locations
+    # nuevas sin add_header propio. Las locations de abajo lo repiten porque definen add_header.
+    include /etc/nginx/security-headers.conf;
+
     # Páginas de error personalizadas
     error_page 404 /404.html;
     location = /404.html {
         root /usr/share/nginx/html/errors;
         internal;
+        # Headers de seguridad: se repiten en cada location (add_header no se hereda si la
+        # location tiene uno propio). Ver security-headers.conf.template.
+        include /etc/nginx/security-headers.conf;
     }
 
     error_page 502 503 504 /502.html;
     location = /502.html {
         root /usr/share/nginx/html/errors;
         internal;
+        include /etc/nginx/security-headers.conf;
     }
 
     # API Gateway hacia Snippet Service
@@ -73,6 +84,7 @@ server {
         proxy_pass http://snippet-service:8080/;
         proxy_set_header X-Request-ID $req_id;
         add_header X-Request-ID $req_id always;
+        include /etc/nginx/security-headers.conf;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -89,6 +101,7 @@ server {
     # Frontend SPA (printscript-ui)
     location / {
         proxy_pass http://ui:80;
+        include /etc/nginx/security-headers.conf;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
