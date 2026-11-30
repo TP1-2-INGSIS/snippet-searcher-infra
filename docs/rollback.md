@@ -14,8 +14,8 @@ Preferir **fix forward** (un commit nuevo) si el arreglo es trivial y el CD lo d
 
 ## 2. Automático vs manual
 
-- **Automático (Swarm, tras el PR de healthchecks):** cada servicio con healthcheck tiene `update_config.failure_action: rollback`. Si la tarea nueva no queda *healthy* (o se cae dentro de la ventana `monitor`), Swarm vuelve solo a la Spec anterior y el CD del servicio falla con `rollback_completed`. Solo cubre fallas de arranque/health, **no** bugs funcionales: esos requieren rollback manual.
-- **Antes de los healthchecks:** Swarm solo detecta tareas que mueren; el default es `failure_action: pause` (no revierte).
+- **Automático (Swarm):** cada servicio con healthcheck tiene `update_config.failure_action: rollback`. Si la tarea nueva no queda *healthy* (o se cae dentro de la ventana `monitor`), Swarm vuelve solo a la Spec anterior y el CD del servicio falla con `rollback_completed`. Solo cubre fallas de arranque/health, **no** bugs funcionales: esos requieren rollback manual.
+- language-worker no tiene healthcheck ni `update_config`: Swarm no lo revierte solo; si el CD de Language falla en language-service, revisar que el worker quedó en la misma imagen (`rollback.sh language <tag>`).
 - **Manual (preferido): GitHub Actions** > *Rollback* > *Run workflow*: ambiente, servicio y tag opcional. Queda registrado quién, qué y cuándo. Comparte el grupo de concurrencia con *Deploy*.
 - **Manual en la VM:** `./scripts/rollback.sh <servicio> [<tag>]` desde `~/snippet-searcher-infra` (mismo script que usa el workflow).
 
@@ -70,3 +70,4 @@ Las migraciones de Snippets (`src/main/resources/db/migration`, Flyway) son **so
 
 Antes de volver a un tag anterior a una migración: leer las migraciones del rango (`git diff <tag-viejo>..<tag-actual> -- src/main/resources/db/migration` en Snippets). Si no son compatibles, hacer fix forward o una migración nueva que compense; no editar ni borrar migraciones aplicadas ni tocar `flyway_schema_history` a mano. Permissions y Assets usan `ddl-auto=update` (Hibernate solo agrega tablas/columnas): volver atrás suele ser compatible, salvo columnas nuevas `NOT NULL` sin default.
 
+`snippet-service` usa `order: start-first`: en cada deploy o rollback la versión vieja y la nueva conviven unos segundos contra la misma base, así que una migración tiene que ser compatible con la versión anterior por el mismo motivo.
