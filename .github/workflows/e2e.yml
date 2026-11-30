@@ -19,6 +19,14 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    # Imagenes de los servicios segun la rama destino: un PR a dev se prueba contra :dev (lo que
+    # corre en la VM de dev, p. ej. Actuator antes de promoverlo a main); main y manual, :latest.
+    # La UI sigue en :latest (el smoke test solo verifica que sirva HTML).
+    env:
+      SNIPPET_SERVICE_IMAGE: ghcr.io/tp1-2-ingsis/snippet-service:${{ github.base_ref == 'dev' && 'dev' || 'latest' }}
+      LANGUAGE_SERVICE_IMAGE: ghcr.io/tp1-2-ingsis/language-service:${{ github.base_ref == 'dev' && 'dev' || 'latest' }}
+      PERMISSION_SERVICE_IMAGE: ghcr.io/tp1-2-ingsis/permission-service:${{ github.base_ref == 'dev' && 'dev' || 'latest' }}
+      ASSETS_SERVICE_IMAGE: ghcr.io/tp1-2-ingsis/assets:${{ github.base_ref == 'dev' && 'dev' || 'latest' }}
     steps:
       - name: Checkout infra repository
         uses: actions/checkout@v4

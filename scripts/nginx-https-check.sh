@@ -139,6 +139,11 @@ expect_line "redirect HTTP" "$H" "server: nginx"
 BODY="$(curl -s --resolve "$DOMAIN:$HTTP_PORT:127.0.0.1" "http://$DOMAIN:$HTTP_PORT/.well-known/acme-challenge/check-token")"
 [ "$BODY" = "acme-ok" ] && ok "desafio ACME por HTTP" || fail "desafio ACME: '$BODY'"
 
+# Healthcheck del proxy (el de docker-stack.yml): responde desde 127.0.0.1 y se niega desde afuera.
+if docker exec "$PROXY" wget -q --spider http://127.0.0.1/nginx-health; then ok "healthcheck /nginx-health desde el contenedor"; else fail "healthcheck /nginx-health"; fi
+H="$(fetch http /nginx-health)"
+[ "$(status_of "$H")" = 403 ] && ok "/nginx-health desde afuera -> 403" || fail "/nginx-health desde afuera -> $(status_of "$H")"
+
 # --- 2. CSP_MODE=enforce -----------------------------------------------------------------------------
 start_proxy enforce "$AUTH0"
 check_security "enforce" "$(fetch https /)" "content-security-policy" "https://$AUTH0"

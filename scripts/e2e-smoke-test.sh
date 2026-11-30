@@ -264,6 +264,20 @@ assert data.get('queued', 0) >= 1, f'Expected queued >= 1: {data}'
 done
 echo "OK (lint & format accepted with HTTP 202)"
 
+echo "==> [14/24] Snippets health via proxy (GET /api/actuator/health -> 200 UP, sin identidad)"
+HEALTH_FILE=$(mktemp)
+HEALTH_STATUS=$(curl -sS -o "${HEALTH_FILE}" -w "%{http_code}" "${BASE_URL}/api/actuator/health")
+HEALTH_BODY=$(cat "${HEALTH_FILE}")
+rm -f "${HEALTH_FILE}"
+if [[ "${HEALTH_STATUS}" != "200" ]]; then
+  echo "FAIL: Expected HTTP 200 on /api/actuator/health, got ${HEALTH_STATUS}: ${HEALTH_BODY}" >&2
+  exit 1
+fi
+py_assert "${HEALTH_BODY}" "
+assert data.get('status') == 'UP', f'Expected status UP: {data}'
+"
+echo "OK (HTTP 200, status UP)"
+
 echo "==> [15/24] On-demand format (POST /api/snippets/format: valid -> 200, invalid -> 422)"
 FMT_FILE=$(mktemp)
 FMT_STATUS=$(curl -sS -o "${FMT_FILE}" -w "%{http_code}" -X POST \
