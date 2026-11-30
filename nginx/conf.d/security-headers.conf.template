@@ -1,0 +1,32 @@
+# Headers de seguridad del servidor HTTPS. render-conf.sh lo renderiza en
+# /etc/nginx/security-headers.conf (${DOMAIN}, ${AUTH0_ORIGIN}, ${CSP_HEADER}) y la plantilla
+# HTTPS lo incluye en CADA location: nginx no hereda add_header del server si la location define
+# el suyo (como /api/ con X-Request-ID). `always`: tambien en 4xx/5xx y en las paginas de error.
+# Ver docs/decisiones.md (H1).
+
+# HSTS: 1 año, con subdominios (solo afecta a *.${DOMAIN}; dev y prod son hermanos en
+# duckdns.org y no se pisan). Sin preload: duckdns.org es un sufijo publico compartido.
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+# CSP derivada de printscript-ui (fuente y build): bundle de Vite sin inline (script 'self'),
+# <style> de emotion/MUI ('unsafe-inline' solo en style-src), avatares de Auth0 (Gravatar con
+# fallback a cdn.auth0.com, Google y GitHub social), token y silent auth de Auth0
+# (connect-src/frame-src) y los WebSocket de /api en el mismo origen (wss explicito: Safari viejo
+# no lo cubre con 'self'). Sin 'unsafe-eval': zod 4 lo prueba una vez y sigue sin eval.
+# CSP_MODE=report-only (default) solo reporta en la consola del navegador; enforce bloquea.
+add_header ${CSP_HEADER} "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://s.gravatar.com https://cdn.auth0.com https://*.googleusercontent.com https://avatars.githubusercontent.com; font-src 'self'; connect-src 'self' wss://${DOMAIN} ${AUTH0_ORIGIN}; frame-src ${AUTH0_ORIGIN}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests" always;
+
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()" always;
+
+# nginx es la unica fuente de estos headers: se ocultan los que manda el upstream (Spring Security
+# agrega X-Frame-Options y X-Content-Type-Options) para no duplicarlos.
+proxy_hide_header Strict-Transport-Security;
+proxy_hide_header Content-Security-Policy;
+proxy_hide_header Content-Security-Policy-Report-Only;
+proxy_hide_header X-Content-Type-Options;
+proxy_hide_header X-Frame-Options;
+proxy_hide_header Referrer-Policy;
+proxy_hide_header Permissions-Policy;

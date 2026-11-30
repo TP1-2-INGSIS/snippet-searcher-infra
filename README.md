@@ -10,6 +10,7 @@ Repositorio central de orquestación, infraestructura de red y proxy reverso (In
 - [Diagramas de secuencia](docs/secuencias.md): los flujos principales.
 - [User stories](docs/user-stories.md): las 16 US y cómo las cubre el sistema.
 - [Decisiones de diseño](docs/decisiones.md): ADR.
+- [Rollback](docs/rollback.md): runbook para volver un servicio a una imagen anterior.
 
 ## 1. Arquitectura de Red y Topología de Servicios
 
@@ -63,7 +64,8 @@ snippet-searcher-infra/
 ├── nginx/
 │   ├── conf.d/
 │   │   ├── default.conf         # Configuración base HTTP y ruteo (/ y /api/)
-│   │   └── ssl.conf.template    # Plantilla HTTPS con terminación TLS Let's Encrypt (usa ${DOMAIN})
+│   │   ├── ssl.conf.template    # Plantilla HTTPS con terminación TLS Let's Encrypt (usa ${DOMAIN})
+│   │   └── security-headers.conf.template # HSTS, CSP y demás headers (se incluye en cada location HTTPS)
 │   ├── entrypoint.sh            # Arranque del proxy: renderiza la config y recarga cada 6 h
 │   ├── render-conf.sh           # HTTPS si existe el certificado de $DOMAIN, si no HTTP
 │   └── errors/
@@ -71,14 +73,19 @@ snippet-searcher-infra/
 │       └── 502.html             # Página de error 502 (Bad Gateway / upstream caído)
 ├── scripts/
 │   ├── init-letsencrypt.sh      # Script de inicialización de certificados con DuckDNS
-│   └── install-newrelic-infra.sh # Instala/desinstala el agente de infraestructura de New Relic en la VM
+│   ├── install-newrelic-infra.sh # Instala/desinstala el agente de infraestructura de New Relic en la VM
+│   ├── stack-deploy.sh          # docker stack deploy conservando la imagen que corre cada servicio (lo usa deploy.yml)
+│   ├── set-internal-token.sh    # Genera (o rota con --rotate) INTERNAL_API_TOKEN en el .env de la VM
+│   ├── rollback.sh              # Rollback de un servicio: Spec anterior o un tag (docs/rollback.md)
+│   └── nginx-https-check.sh     # CI: valida la plantilla HTTPS y los headers de seguridad
 ├── docker-stack.yml             # Despliegue en Docker Swarm (Overlay network + Swarm Configs)
 ├── docker-compose.yml           # Despliegue local para desarrollo sin Swarm
-├── .env.dev.example             # Plantilla del .env de la VM de dev (tags :dev)
-├── .env.prod.example            # Plantilla del .env de la VM de prod (tags :latest)
+├── .env.dev.example             # Plantilla del .env de la VM de dev
+├── .env.prod.example            # Plantilla del .env de la VM de prod
 ├── .github/workflows/
-│   ├── deploy.yml               # CD: push a dev/main -> docker stack deploy por SSH
-│   └── e2e.yml                  # E2E completo (PRs a main y dev)
+│   ├── deploy.yml               # CD: push a dev/main -> scripts/stack-deploy.sh por SSH
+│   ├── rollback.yml             # Rollback manual de un servicio (workflow_dispatch)
+│   └── e2e.yml                  # E2E completo (PRs a main y dev) + chequeo de nginx HTTPS
 └── README.md
 ```
 
@@ -158,8 +165,7 @@ Ver el runbook completo en la sección 5. En resumen, en la VM:
 
 ```sh
 docker swarm init                                   # una sola vez
-set -a; . ./.env; set +a                            # carga el .env de la VM
-docker stack deploy -c docker-stack.yml --with-registry-auth snippet-searcher
+./scripts/stack-deploy.sh                           # carga el .env y despliega sin cambiar imagenes
 docker stack services snippet-searcher
 docker stack ps snippet-searcher --no-trunc
 ```
@@ -176,11 +182,11 @@ docker stack ps snippet-searcher --no-trunc
 | Branch | `dev` | `main` |
 | VM | VM de dev (su propio Swarm) | VM de prod (su propio Swarm) |
 | Dominio | `<grupo>-dev.duckdns.org` | `<grupo>-prod.duckdns.org` |
-| Tags de imagen | `:dev` | `:latest` |
+| Tag que despliega el CD de cada servicio | `dev-<sha7>` | `<sha7>` |
 | Plantilla de `.env` | `.env.dev.example` | `.env.prod.example` |
 | Secret de host | `DEV_HOST` | `PROD_HOST` |
 
-* Ambas VMs usan el mismo nombre de stack (`snippet-searcher`) y el mismo `docker-stack.yml`; todo lo específico del ambiente (dominio, imágenes, credenciales, Auth0) sale de variables del `.env`.
+* Ambas VMs usan el mismo nombre de stack (`snippet-searcher`) y el mismo `docker-stack.yml`; todo lo específico del ambiente (dominio, credenciales, Auth0, token interno) sale de variables del `.env`. Las imágenes las despliega el CD de cada servicio (ver *Imágenes en un deploy de infra*).
 * **Cada VM tiene su propio `.env`**, copiado de la plantilla que corresponde. El `.env` nunca se commitea ni viaja por GitHub: vive solo en la VM.
 * Los valores de Auth0 (`AUTH0_ISSUER_URI`, `AUTH0_AUDIENCE`, `AUTH0_DOMAIN`, credenciales M2M) pueden ser distintos por ambiente (o iguales si se usa un solo tenant/API).
 
@@ -189,9 +195,21 @@ El stack incluye el servicio `certbot` (`certbot renew` cada 12 h contra el webr
 
 ### Deploy automático (`.github/workflows/deploy.yml`)
 * Push a `dev` despliega dev; push a `main` despliega prod; `workflow_dispatch` permite elegir el ambiente.
-* El workflow se conecta por SSH a la VM (secrets `DEPLOY_SSH_KEY`, `DEPLOY_USER`, `DEV_HOST`/`PROD_HOST`), actualiza el repo clonado en `~/snippet-searcher-infra` con `git fetch` + `git checkout -B <branch> origin/<branch>` (dev -> `dev`, prod -> `main`), carga el `.env` de la VM y ejecuta `docker stack deploy -c docker-stack.yml --with-registry-auth snippet-searcher`.
+* El workflow se conecta por SSH a la VM (secrets `DEPLOY_SSH_KEY`, `DEPLOY_USER`, `DEV_HOST`/`PROD_HOST`), actualiza el repo clonado en `~/snippet-searcher-infra` con `git fetch` + `git checkout -B <branch> origin/<branch>` (dev -> `dev`, prod -> `main`) y corre `scripts/stack-deploy.sh`, que carga el `.env` de la VM y ejecuta `docker stack deploy -c docker-stack.yml --with-registry-auth snippet-searcher`.
 * Si falta alguno de los secrets, el job **se saltea con un aviso** (no falla).
 * Los repos de cada servicio, al publicar imagen, actualizan solo su servicio con `docker service update --with-registry-auth --image ... snippet-searcher_<servicio>`.
+
+### Imágenes en un deploy de infra
+Un deploy de infra **no cambia la imagen** de los servicios de aplicación (`ui`, `snippet-service`, `language-service`, `language-worker`, `permission-service`, `assets-service`). `scripts/stack-deploy.sh`, por cada uno:
+
+1. si el `.env` define su variable (`UI_IMAGE`, `SNIPPET_SERVICE_IMAGE`, `LANGUAGE_SERVICE_IMAGE`, `LANGUAGE_WORKER_IMAGE`, `PERMISSION_SERVICE_IMAGE`, `ASSETS_SERVICE_IMAGE`), usa ese valor (pin explícito; avisa si es `:latest` o `:dev`). `LANGUAGE_WORKER_IMAGE` toma `LANGUAGE_SERVICE_IMAGE` si no está;
+2. si no, exporta la imagen que corre hoy (`docker service inspect`, con digest): la que dejó su CD o un rollback;
+3. si el servicio no existe (primer deploy), usa el default del stack (`:latest`).
+
+Por eso en el `.env` de las VMs las líneas `*_IMAGE` van **comentadas** (ver las plantillas). `./scripts/stack-deploy.sh --dry-run` muestra qué imagen usaría cada servicio sin desplegar. Antes, cada deploy de infra volvía los servicios al tag flotante y pisaba el `<sha7>` del CD (decisión H4).
+
+### Rollback
+Actions > *Rollback* (ambiente, servicio y tag opcional) o `./scripts/rollback.sh <servicio> [<tag>]` en la VM. Cuándo hacerlo, cómo encontrar el tag anterior, verificación y el cuidado con las migraciones de Snippets: [docs/rollback.md](docs/rollback.md).
 
 ---
 
@@ -229,7 +247,10 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
    cp .env.dev.example .env      # en prod: .env.prod.example
    nano .env
    ```
-   Poner los valores entre comillas simples (ver la nota de arriba): `CLAVE='valor'`.
+   Poner los valores entre comillas simples (ver la nota de arriba): `CLAVE='valor'`. Dejar comentadas las líneas `*_IMAGE` (ver sección 4). Generar el token interno (no se completa a mano):
+   ```sh
+   ./scripts/set-internal-token.sh
+   ```
 5. **Login en GHCR** con un PAT (classic) con permiso `read:packages`:
    ```sh
    echo "$GHCR_PAT" | docker login ghcr.io -u <usuario-github> --password-stdin
@@ -251,13 +272,13 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
    * *Allowed Web Origins*
 
    (Valores separados por coma; mantener `http://localhost:5173` para desarrollo local.)
-9. **Primer deploy**: si el paso 6 ya dejó el stack corriendo, los siguientes los hace el workflow. Para uno manual: Actions → *Deploy* → *Run workflow* → elegir ambiente. O por SSH: `cd ~/snippet-searcher-infra && set -a && . ./.env && set +a && docker stack deploy -c docker-stack.yml --with-registry-auth snippet-searcher`.
+9. **Primer deploy**: si el paso 6 ya dejó el stack corriendo, los siguientes los hace el workflow. Para uno manual: Actions → *Deploy* → *Run workflow* → elegir ambiente. O por SSH: `cd ~/snippet-searcher-infra && ./scripts/stack-deploy.sh`.
 10. **Verificación**:
     ```sh
     docker stack services snippet-searcher          # todas las réplicas N/N
     docker service logs snippet-searcher_proxy --tail 20
     curl -I http://<dominio>                        # 301 -> https
-    curl -I https://<dominio>                       # 200 (UI)
+    curl -I https://<dominio>                       # 200 (UI) con Strict-Transport-Security y Content-Security-Policy(-Report-Only)
     curl -s -o /dev/null -w '%{http_code}\n' https://<dominio>/api/languages   # 401 sin token (200 si hay identidad por header)
     docker run --rm -v snippet-searcher_certbot_conf:/etc/letsencrypt certbot/certbot certificates
     ./scripts/e2e-smoke-test.sh https://<dominio>   # opcional, si el ambiente lo soporta
@@ -281,6 +302,27 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 * **Revalidacion:** `POST /api/snippets/revalidate` responde 202 `{queued}` y los estados se vuelven a resolver.
 
 El workflow espera a que `redis`, `language-worker`, `assets-service` y `azurite` esten corriendo antes del smoke test.
+
+## Headers de seguridad (nginx)
+
+El servidor HTTPS agrega en todas las respuestas (también 4xx/5xx y páginas de error) `Strict-Transport-Security: max-age=31536000; includeSubDomains`, una CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy`, y no publica la versión de nginx. Están en `nginx/conf.d/security-headers.conf.template`, que se incluye en cada location (nginx no hereda `add_header` si la location tiene uno propio): **una location nueva debe incluirlo**. Detalle y justificación: decisión H1.
+
+| Variable (proxy) | Uso |
+|---|---|
+| `AUTH0_DOMAIN` | El mismo del `.env` (dominio del tenant que usa la UI, sin `https://`): origen de Auth0 en `connect-src` y `frame-src`. Si falta o es inválido, la CSP queda en report-only. |
+| `CSP_MODE` | `report-only` (default): el navegador solo informa violaciones en la consola. `enforce`: las bloquea. |
+
+**Pasar la CSP a enforce** (primero dev, después prod): con `CSP_MODE='report-only'`, abrir el sitio con la consola del navegador abierta, loguearse, recargar (renovación silenciosa de Auth0), ver el avatar, crear y ejecutar un snippet (WebSocket) y descargar uno. Si no hay violaciones `[Report Only]` (salvo la de zod con `'unsafe-eval'`, esperada), poner `CSP_MODE='enforce'` en el `.env` de la VM y redesplegar (Actions > *Deploy*). Para volver atrás, `CSP_MODE='report-only'` y redesplegar. Un origen nuevo (p. ej. avatares de otro social login) se agrega en la plantilla.
+
+La config de nginx se monta desde el clon de la VM: un cambio en `nginx/` se aplica cuando el proxy se reinicia (un deploy que cambie su Spec o `docker service update --force snippet-searcher_proxy`) o en la recarga de cada 6 h.
+
+## Autenticación interna (`INTERNAL_API_TOKEN`)
+
+snippet-service manda el header `X-Internal-Token` en cada llamada a permission-service, language-service (HTTP y WebSocket) y assets-service, que rechazan con 401 lo que no lo trae (salvo `/actuator/health`). Las imágenes nuevas no arrancan si la variable está vacía.
+
+* **Generarlo** (una vez por VM, antes de desplegar las imágenes que lo exigen): `cd ~/snippet-searcher-infra && ./scripts/set-internal-token.sh`. Escribe `INTERNAL_API_TOKEN='<64 hex>'` en el `.env` (conserva modo y owner) y no imprime el valor; si ya hay uno, no hace nada. Después, redesplegar el stack.
+* **Rotarlo:** `./scripts/set-internal-token.sh --rotate` y redesplegar el stack (Actions > *Deploy* o `./scripts/stack-deploy.sh`). Rotar exige redesplegar **juntos** snippet-service, permission-service, language-service, language-worker y assets-service: cada servicio acepta un solo token, así que mientras unos tienen el nuevo y otros el viejo las llamadas internas dan 401 (unos segundos durante el deploy). Hacerlo en un momento de poco uso.
+* `AUTH_SCOPES_MODE` (snippet-service, default `report`) e `INGSIS_EXECUTION_TIMEOUT` (Language, default `10s`) también se pasan desde el `.env` (ver plantillas).
 
 ## Logs de nginx
 

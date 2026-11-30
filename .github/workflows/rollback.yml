@@ -1,0 +1,107 @@
+name: Rollback
+
+# Rollback manual de un servicio de aplicacion en dev o prod (runbook: docs/rollback.md).
+# Corre scripts/rollback.sh de ESTE checkout en la VM por SSH (no depende del clon de la VM).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Ambiente"
+        type: choice
+        options: [dev, prod]
+        default: dev
+      service:
+        description: "Servicio (language = language-service + language-worker)"
+        type: choice
+        options:
+          - snippet-service
+          - permission-service
+          - language
+          - language-service
+          - language-worker
+          - assets-service
+          - ui
+      tag:
+        description: "Tag de imagen (dev-<sha7>, <sha7> o X.Y.Z). Vacio = docker service rollback a la Spec anterior"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Mismo grupo que deploy.yml: un rollback no se cruza con un deploy de infra del mismo ambiente.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      SERVICE: ${{ inputs.service }}
+      TAG: ${{ inputs.tag }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEV_HOST: ${{ secrets.DEV_HOST }}
+      PROD_HOST: ${{ secrets.PROD_HOST }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # A diferencia del deploy, un rollback sin secrets falla (no se saltea en silencio).
+      - name: Resolve target, check secrets and inputs
+        id: target
+        run: |
+          if [ "$TARGET_ENV" = "prod" ]; then HOST="$PROD_HOST"; HOST_SECRET="PROD_HOST"; else HOST="$DEV_HOST"; HOST_SECRET="DEV_HOST"; fi
+          missing=""
+          [ -n "$DEPLOY_SSH_KEY" ] || missing="$missing DEPLOY_SSH_KEY"
+          [ -n "$DEPLOY_USER" ] || missing="$missing DEPLOY_USER"
+          [ -n "$HOST" ] || missing="$missing $HOST_SECRET"
+          if [ -n "$missing" ]; then
+            echo "::error title=Rollback imposible::Faltan secrets de organizacion:$missing."
+            exit 1
+          fi
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error title=Tag invalido::'$TAG' no es un tag de imagen valido."
+            exit 1
+          fi
+          echo "host=$HOST" >> "$GITHUB_OUTPUT"
+
+      # Mismo patron que deploy.yml: host key fijada con DEPLOY_KNOWN_HOSTS si existe.
+      - name: Configure SSH
+        env:
+          HOST: ${{ steps.target.outputs.host }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$DEPLOY_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning title=Host key sin fijar::DEPLOY_KNOWN_HOSTS no esta definido; se usa ssh-keyscan (inseguro ante MITM)."
+            ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          fi
+
+      - name: Roll back
+        env:
+          HOST: ${{ steps.target.outputs.host }}
+        run: |
+          # Servicio (choice) y tag (validado arriba) van citados; el script llega por stdin.
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            "$DEPLOY_USER@$HOST" "bash -s -- $(printf '%q' "$SERVICE") $(printf '%q' "$TAG")" \
+            < scripts/rollback.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -n "$TAG" ]; then DEST="tag \`$TAG\`"; else DEST="Spec anterior (docker service rollback)"; fi
+          {
+            echo "### Rollback"
+            echo "- Ambiente: \`$TARGET_ENV\`"
+            echo "- Servicio: \`$SERVICE\`"
+            echo "- Destino: $DEST"
+            echo "- Resultado: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

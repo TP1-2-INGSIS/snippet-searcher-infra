@@ -96,3 +96,15 @@ jobs:
       - name: Tear down E2E Compose stack
         if: ${{ always() && inputs.target_url == '' }}
         run: docker compose -f docker-compose.e2e.yml down -v
+
+  # Valida la plantilla HTTPS de nginx (headers de seguridad en cada location, CSP_MODE, redirect
+  # HTTP -> HTTPS y desafio ACME) con un certificado autofirmado. El stack de compose del job e2e
+  # usa la config HTTP (default.conf), asi que no pasa por estos headers.
+  nginx-https:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout infra repository
+        uses: actions/checkout@v4
+
+      - name: Check nginx HTTPS config and security headers
+        run: bash scripts/nginx-https-check.sh

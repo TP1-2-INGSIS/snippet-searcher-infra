@@ -22,6 +22,10 @@ services:
     entrypoint: ["/bin/sh", "/nginx-src/entrypoint.sh"]
     environment:
       DOMAIN: "${DOMAIN}"
+      # Headers de seguridad (nginx/conf.d/security-headers.conf.template): origen de Auth0 que
+      # usa la UI (dominio del tenant, sin https://) y modo de la CSP: report-only | enforce.
+      AUTH0_DOMAIN: "${AUTH0_DOMAIN:-}"
+      CSP_MODE: "${CSP_MODE:-report-only}"
     volumes:
       - ./nginx:/nginx-src:ro
       - certbot_conf:/etc/letsencrypt
@@ -71,6 +75,10 @@ services:
       REDIS_URL: "redis://redis:6379"
       ASSETS_SERVICE_URL: "http://assets-service:8080"
       SNIPPET_STORAGE: "assets"
+      # Secreto compartido de las llamadas internas (header X-Internal-Token); ver scripts/set-internal-token.sh.
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
+      # Scopes del JWT (read:snippets / write:snippets): report solo loguea, enforce rechaza con 403.
+      AUTH_SCOPES_MODE: "${AUTH_SCOPES_MODE:-report}"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "snippet-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:snippet-service"
@@ -86,6 +94,10 @@ services:
     environment:
       APP_MODE: "web"
       REDIS_URL: "redis://redis:6379"
+      # Secreto compartido de las llamadas internas (header X-Internal-Token); ver scripts/set-internal-token.sh.
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
+      # Tiempo maximo de cada parse/ejecucion de codigo de usuario.
+      INGSIS_EXECUTION_TIMEOUT: "${INGSIS_EXECUTION_TIMEOUT:-10s}"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-service"
@@ -97,13 +109,20 @@ services:
         condition: any
 
   language-worker:
-    image: ${LANGUAGE_SERVICE_IMAGE:-ghcr.io/tp1-2-ingsis/language-service:latest}
+    # Misma imagen que language-service, con variable propia para que el deploy conserve la que
+    # corre en cada uno (pueden diferir tras un rollback de uno solo). Ver deploy.yml.
+    image: ${LANGUAGE_WORKER_IMAGE:-ghcr.io/tp1-2-ingsis/language-service:latest}
     environment:
       APP_MODE: "worker"
       REDIS_URL: "redis://redis:6379"
       # Swarm expande la plantilla al crear cada tarea: worker-1, worker-2, ...
       REDIS_STREAM_CONSUMER: "worker-{{.Task.Slot}}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # Secreto compartido de las llamadas internas (header X-Internal-Token); ver scripts/set-internal-token.sh.
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
+      INGSIS_EXECUTION_TIMEOUT: "${INGSIS_EXECUTION_TIMEOUT:-10s}"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-worker (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-worker"
@@ -148,6 +167,8 @@ services:
       AUTH0_MGMT_CLIENT_ID: "${AUTH0_MGMT_CLIENT_ID:-}"
       AUTH0_MGMT_CLIENT_SECRET: "${AUTH0_MGMT_CLIENT_SECRET:-}"
       USERS_PROVIDER: "auth0"
+      # Secreto compartido de las llamadas internas (header X-Internal-Token); ver scripts/set-internal-token.sh.
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "permission-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:permission-service"
@@ -168,7 +189,11 @@ services:
       # Prod: cuenta real de Azure. Dev: apunta al servicio azurite (ver README).
       AZURE_STORAGE_CONNECTION_STRING: "${AZURE_STORAGE_CONNECTION_STRING:-}"
       AZURE_STORAGE_CONTAINER: "${AZURE_STORAGE_CONTAINER:-snippets}"
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+      # Secreto compartido de las llamadas internas (header X-Internal-Token); ver scripts/set-internal-token.sh.
+      INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-}"
+      # JAVA_TOOL_OPTIONS reemplaza (no suma) el de la imagen base de monitoring-config, que engancha
+      # el agente de New Relic: hay que repetir el -javaagent o el servicio deja de reportar.
+      JAVA_TOOL_OPTIONS: "-javaagent:/opt/newrelic/newrelic.jar -XX:MaxRAMPercentage=75"
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "assets-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:assets-service"
