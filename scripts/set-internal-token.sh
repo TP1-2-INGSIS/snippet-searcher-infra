@@ -12,7 +12,8 @@
 #   language-worker y assets-service (un deploy del stack lo hace); ver README.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ${BASH_SOURCE[0]:-$0}: tambien funciona por stdin (bash -s -- <path-al-.env> < script).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 DEFAULT_ENV_FILE="$SCRIPT_DIR/../.env"
 VAR=INTERNAL_API_TOKEN
 
