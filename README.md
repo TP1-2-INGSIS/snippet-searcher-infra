@@ -296,7 +296,7 @@ Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 * **Formato a demanda:** `POST /api/snippets/format` (200 con `content`; 422 con violaciones).
 * **Validacion real:** crear un snippet invalido devuelve 422 con `rule`/`line`/`column`.
 * **Reglas asincronas:** `PUT /api/rules/printscript/lint` responde 202 con `queued >= 1` y el script hace polling (hasta 60 s) de `lintStatus` hasta `COMPLIANT`/`NON_COMPLIANT`: prueba el viaje por Redis y el worker.
-* **Descarga:** el original es identico a lo subido (y no cambia tras bajar el formateado).
+* **Descarga:** el original es identico a lo subido (el PUT de reglas FORMAT del paso 13 va con `config {}`, asi que el formateo no cambia el texto) y la descarga formateada funciona.
 * **Ejecucion interactiva:** `scripts/e2e-ws-check.py` (requiere `pip install websockets`) abre `/api/snippets/{id}/run?userId=...`, espera `input-request`, manda el input, verifica `output`, `finished` y cierre 1000; un usuario sin acceso debe recibir handshake rechazado o cierre 1008.
 * **Descripcion obligatoria:** crear un snippet sin `description` devuelve 400.
 * **Test run en streaming:** `scripts/e2e-ws-check.py` abre `/api/snippets/{id}/tests/{testId}/run?userId=...` y verifica que llegue al menos un `output` antes del `result`, con estado `PASSED`; con inputs insuficientes el `result` es `FAILED` ("El test no tiene suficientes inputs").

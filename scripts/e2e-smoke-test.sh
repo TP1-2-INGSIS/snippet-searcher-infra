@@ -352,7 +352,11 @@ if [[ "${LINT_RESULT}" != "COMPLIANT" && "${LINT_RESULT}" != "NON_COMPLIANT" ]];
 fi
 echo "PASS (202 queued, lintStatus=${LINT_RESULT} after ~$((i * 2))s)"
 
-echo "==> [18/24] Download: original is exact, formatted works, original preserved"
+echo "==> [18/24] Download: original is exact, formatted download works"
+# The FORMAT rules PUT in step [13/24] has config {} (no rules), so formatting the
+# snippet yields the same text: the async format does not overwrite anything and
+# the stored content stays equal to what was uploaded. (With real rules the async
+# format would overwrite the original; see docs/decisiones.md T4.)
 EXPECTED_ORIGINAL=$'let x: number = 42;\nprintln(x);'
 DL_ORIG=$(curl -fsS -H "X-User-Id: ${USER_A}" "${BASE_URL}/api/snippets/${SNIPPET_ID}/download")
 if [[ "${DL_ORIG}" != "${EXPECTED_ORIGINAL}" ]]; then
