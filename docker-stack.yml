@@ -17,6 +17,8 @@ services:
         target: /usr/share/nginx/html/errors/404.html
       - source: error502_page
         target: /usr/share/nginx/html/errors/502.html
+      - source: errortomi_page
+        target: /usr/share/nginx/html/errors/tomi.html
     # La config se renderiza al arrancar (HTTP o HTTPS segun haya certificado)
     # y se recarga cada 6 h para tomar los certificados renovados.
     entrypoint: ["/bin/sh", "/nginx-src/entrypoint.sh"]
@@ -232,7 +234,7 @@ services:
       retries: 5
       start_period: 240s
     deploy:
-      replicas: 2
+      replicas: 4
       resources:
         limits:
           memory: 768M
