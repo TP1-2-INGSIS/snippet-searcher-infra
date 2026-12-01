@@ -311,7 +311,7 @@ El resultado de los tests no modifica ni revierte el update: si un test falla, e
 
 ## (h) Descargar el original o el formateado (US13)
 
-`GET /snippets/{id}/download` (con `?formatted=true` para la versión formateada) exige permiso `READ`. El original sale tal cual de Assets. El formateado es un segundo blob en Assets, bajo el UUID derivado `UUID.nameUUIDFromBytes("formatted:" + snippetId)` (lo deja el flujo asíncrono del diagrama c). `DownloadService` lo usa solo si `formatted_source_hash` coincide con el sha256 del original actual. Si no coincide o el blob no está, formatea al vuelo con las reglas `FORMAT` del **owner** del snippet, no las de quien descarga. El nombre del archivo es `<nombre>.<extensión del lenguaje>` y la respuesta va con `Content-Disposition: attachment`.
+`GET /snippets/{id}/download` (con `?formatted=true` para la versión formateada) exige permiso `READ`. El original sale tal cual de Assets. El formateado es un segundo blob en Assets, bajo el UUID derivado `UUID.nameUUIDFromBytes("formatted:" + snippetId)` (lo deja el flujo asíncrono del diagrama c). `DownloadService` lo usa solo si `format_status` es `DONE` y `formatted_source_hash` coincide con la guardia actual, `sha256(lenguaje + versión + hash del contenido)`. Si el estado es `PENDING` (cambiaron las reglas) o `FAILED`, si la guardia no coincide, si el blob no existe o si Assets da error, formatea al vuelo con las reglas `FORMAT` actuales del **owner** del snippet, no las de quien descarga. El nombre del archivo es `<nombre>.<extensión del lenguaje>` y la respuesta va con `Content-Disposition: attachment`.
 
 ```mermaid
 sequenceDiagram
@@ -335,13 +335,13 @@ sequenceDiagram
             S->>A: GET /v1/assets/{snippetId}
             A-->>S: contenido original
         else formatted=true
-            DB-->>S: metadata (incluido formatted_source_hash)
+            DB-->>S: metadata (incluidos format_status y formatted_source_hash)
             S->>A: GET /v1/assets/{snippetId}
             A-->>S: contenido original
-            alt hash coincide con el sha256 del original
+            alt format_status = DONE y la guardia coincide
                 S->>A: GET /v1/assets/{id derivado de "formatted:"+snippetId}
                 A-->>S: contenido formateado
-            else no coincide o el blob no existe
+            else PENDING, FAILED, guardia distinta, blob ausente o error de Assets
                 S->>DB: reglas FORMAT del owner
                 S->>L: POST /languages/{lang}/format {content, version, reglas del owner}
                 L-->>S: contenido formateado
