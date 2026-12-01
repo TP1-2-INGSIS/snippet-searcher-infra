@@ -124,6 +124,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "snippet-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:snippet-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
@@ -166,6 +168,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
@@ -214,6 +218,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-worker (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:language-worker"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     # En modo worker la app solo sirve Actuator en 8080 (sin API ni token). Su liveness pasa a DOWN
@@ -283,6 +289,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "permission-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:permission-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para
@@ -331,6 +339,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "assets-service (${NR_ENV:-prod})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-prod};service:assets-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     # Liveness de Actuator (solo el proceso; la DB/Redis van en readiness, que Swarm no usa para

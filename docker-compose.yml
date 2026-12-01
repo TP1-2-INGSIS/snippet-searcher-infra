@@ -48,6 +48,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "snippet-service (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:snippet-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     depends_on:
@@ -73,6 +75,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-service (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:language-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     restart: unless-stopped
@@ -93,6 +97,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "language-worker (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:language-worker"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     depends_on:
@@ -132,6 +138,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "permission-service (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:permission-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     depends_on:
@@ -157,6 +165,8 @@ services:
       NEW_RELIC_LICENSE_KEY: "${NEW_RELIC_LICENSE_KEY:-}"
       NEW_RELIC_APP_NAME: "assets-service (${NR_ENV:-local})"
       NEW_RELIC_LABELS: "environment:${NR_ENV:-local};service:assets-service"
+      # Nivel de log del codigo propio (ERROR|WARN|INFO|DEBUG); se define por VM en el .env.
+      LOGGING_LEVEL_COM_INGSIS: "${LOG_LEVEL:-INFO}"
     networks:
       - backend
     depends_on:

@@ -361,6 +361,10 @@ Los servicios Java (`snippet-service`, `language-service`, `language-worker`, `p
 
 **Paso manual (una vez por VM):** agregar al `.env` de cada VM la variable `NR_ENV` (esta en las plantillas `.env.*.example`): en la VM de dev `NR_ENV='dev'`, en la de prod `NR_ENV='prod'`. Si falta, el stack usa `prod` como default (y en `docker-compose.yml` local, `local`), por lo que una VM de dev sin la variable se mezclaria con prod. Despues, redeploy del stack para que los servicios tomen los nuevos nombres. Las apps anteriores sin sufijo (`snippet-service`, etc.) quedan sin datos en New Relic y se pueden borrar.
 
+### Nivel de log por entorno
+
+La variable `LOG_LEVEL` del `.env` de cada VM (`ERROR`, `WARN`, `INFO` o `DEBUG`; default `INFO`) fija el nivel del codigo propio de los cinco servicios. El stack la traduce a `LOGGING_LEVEL_COM_INGSIS` (snippet, permission, assets) y `LOGGING_LEVEL_INGSIS` (language-service y worker). No cambia el nivel de Spring ni de Hibernate. Dev usa `DEBUG` y prod `INFO` (ver `.env.*.example`). Para cambiarlo hay que editar el `.env` de la VM y redeployar el stack. En New Relic se filtra con `SELECT * FROM Log WHERE level = 'DEBUG'`.
+
 ### Agente de infraestructura de New Relic (por VM)
 
 Complementa al APM de los servicios: el agente `newrelic-infra` corre en el host (Ubuntu) de cada VM, no en el stack, y se instala a mano con `scripts/install-newrelic-infra.sh`. No toca Docker, el stack, el `.env` ni el repo clonado.
