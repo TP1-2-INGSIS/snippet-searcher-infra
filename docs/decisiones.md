@@ -22,8 +22,8 @@ Resumen de las decisiones transversales de la plataforma. Las decisiones interna
 
 ### T4 · Contenido original y formateado por separado
 - **Contexto:** el formateo automático pisaba el código del usuario, lo que choca con la descarga de la versión original (US13).
-- **Decisión:** `content` es lo que escribió el usuario y `formatted_content` guarda el derivado. Si el usuario edita, se recalcula.
-- **Consecuencias:** una columna más. El original nunca se pierde.
+- **Decisión:** el código no vive en Postgres. El original es un blob en Assets bajo el `snippetId`. El formateado es un segundo blob en Assets bajo un UUID v3 derivado: `UUID.nameUUIDFromBytes("formatted:" + snippetId)`. Assets no cambia y usa los mismos endpoints `/v1/assets/{id}`. `snippets-db` guarda solo `format_status` y `formatted_source_hash` (la guardia: `sha256(lenguaje + versión + hash del contenido)`, que cubre contenido, lenguaje y versión del original del que salió el formateado). Con `SNIPPET_STORAGE=database` (local y tests) el formateado sigue en la columna `formatted_content`. La descarga usa el blob formateado solo si `format_status` es `DONE` y `formatted_source_hash` coincide con la guardia actual. Si el estado es `PENDING` (cambiaron las reglas) o `FAILED`, si la guardia no coincide, si el blob no existe o si Assets da error, formatea al vuelo con las reglas `FORMAT` del owner. Editar contenido, lenguaje o versión limpia el hash y borra el blob formateado (best effort). Borrar el snippet borra los dos blobs.
+- **Consecuencias:** el original sigue siendo la única fuente de verdad y el formateado es caché que se regenera. Los `formatted_content` viejos se descartaron con la migración V11. Hay un blob más por snippet formateado.
 
 ### T5 · El estado de las tareas vive en la base de Snippets
 - **Contexto:** Redis es un transporte y puede perder o duplicar mensajes.

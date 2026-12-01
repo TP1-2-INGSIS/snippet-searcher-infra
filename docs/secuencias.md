@@ -138,7 +138,7 @@ sequenceDiagram
     end
 ```
 
-El proceso es tolerante a fallos: un snippet que falla tres veces queda en `FAILED` y el resto sigue, así que no se frena el lote. Si el contenido cambió mientras la tarea estaba en vuelo, el `contentHash` no coincide y el resultado se descarta.
+El proceso es tolerante a fallos: un snippet que falla tres veces queda en `FAILED` y el resto sigue, así que no se frena el lote. Si el contenido cambió mientras la tarea estaba en vuelo, el `contentHash` no coincide y el resultado se descarta. Si el resultado de `FORMAT` es `OK`, el formateado se guarda como blob en Assets (id derivado) y su `formatted_source_hash` en `snippets-db` (T4, diagrama h).
 
 ## (d) Ejecución interactiva por WebSocket
 
@@ -311,7 +311,7 @@ El resultado de los tests no modifica ni revierte el update: si un test falla, e
 
 ## (h) Descargar el original o el formateado (US13)
 
-`GET /snippets/{id}/download` (con `?formatted=true` para la versión formateada) exige permiso `READ`. El original sale tal cual de Assets. Para el formateado, `DownloadService` usa `formattedContent` si ya está guardado (lo deja el flujo asíncrono del diagrama c); si no, formatea al vuelo con las reglas `FORMAT` del **owner** del snippet, no las de quien descarga. El nombre del archivo es `<nombre>.<extensión del lenguaje>` y la respuesta va con `Content-Disposition: attachment`.
+`GET /snippets/{id}/download` (con `?formatted=true` para la versión formateada) exige permiso `READ`. El original sale tal cual de Assets. El formateado es un segundo blob en Assets, bajo el UUID derivado `UUID.nameUUIDFromBytes("formatted:" + snippetId)` (lo deja el flujo asíncrono del diagrama c). `DownloadService` lo usa solo si `format_status` es `DONE` y `formatted_source_hash` coincide con la guardia actual, `sha256(lenguaje + versión + hash del contenido)`. Si el estado es `PENDING` (cambiaron las reglas) o `FAILED`, si la guardia no coincide, si el blob no existe o si Assets da error, formatea al vuelo con las reglas `FORMAT` actuales del **owner** del snippet, no las de quien descarga. El nombre del archivo es `<nombre>.<extensión del lenguaje>` y la respuesta va con `Content-Disposition: attachment`.
 
 ```mermaid
 sequenceDiagram
@@ -334,18 +334,22 @@ sequenceDiagram
         alt formatted=false
             S->>A: GET /v1/assets/{snippetId}
             A-->>S: contenido original
-        else formatted=true y hay formattedContent
-            DB-->>S: formattedContent
-        else formatted=true y no hay formattedContent
-            S->>DB: reglas FORMAT del owner
+        else formatted=true
+            DB-->>S: metadata (incluidos format_status y formatted_source_hash)
             S->>A: GET /v1/assets/{snippetId}
             A-->>S: contenido original
-            S->>L: POST /languages/{lang}/format {content, version, reglas del owner}
-            L-->>S: contenido formateado
+            alt format_status = DONE y la guardia coincide
+                S->>A: GET /v1/assets/{id derivado de "formatted:"+snippetId}
+                A-->>S: contenido formateado
+            else PENDING, FAILED, guardia distinta, blob ausente o error de Assets
+                S->>DB: reglas FORMAT del owner
+                S->>L: POST /languages/{lang}/format {content, version, reglas del owner}
+                L-->>S: contenido formateado
+            end
         end
         S-->>UI: 200 archivo adjunto (Content-Disposition)
         UI-->>U: guarda el archivo
     end
 ```
 
-El original nunca se modifica: `content` y `formatted_content` son campos separados (T4).
+El original nunca se modifica: original y formateado son blobs separados en Assets y `snippets-db` solo guarda `formatted_source_hash` (T4). Con `SNIPPET_STORAGE=database` el formateado queda en `formatted_content`.
