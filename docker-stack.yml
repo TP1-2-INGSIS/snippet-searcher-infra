@@ -18,7 +18,7 @@ services:
       - source: error502_page
         target: /usr/share/nginx/html/errors/502.html
       - source: errortomi_page
-        target: /usr/share/nginx/html/errors/tomi.html
+        target: /usr/share/nginx/html/showtime/tomi.html
     # La config se renderiza al arrancar (HTTP o HTTPS segun haya certificado)
     # y se recarga cada 6 h para tomar los certificados renovados.
     entrypoint: ["/bin/sh", "/nginx-src/entrypoint.sh"]
@@ -458,3 +458,6 @@ configs:
   error502_page:
     name: "snippet_searcher_error502_v1"
     file: ./nginx/errors/502.html
+  errortomi_page:
+    name: "snippet_searcher_errortomi_v1"
+    file: ./nginx/showtime/tomi.html
