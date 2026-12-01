@@ -91,6 +91,11 @@ server {
         include /etc/nginx/security-headers.conf;
     }
 
+    location = /tomi.html {
+        root /usr/share/nginx/html/showtime;
+        internal;
+    }
+
     # API Gateway hacia Snippet Service
     location /api/ {
         proxy_pass http://snippet-service:8080/;
