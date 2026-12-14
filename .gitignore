@@ -4,3 +4,15 @@
 .DS_Store
 Thumbs.db
 
+
+# .env completos por ambiente (los lee terraform/); las plantillas *.example si se commitean
+.env.*
+!.env.*.example
+
+# Terraform: el state y los tfvars tienen secretos (clave de deploy, connection string, tokens)
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/terraform.tfvars
+terraform/*.auto.tfvars
+terraform/.terraform.tfstate.lock.info

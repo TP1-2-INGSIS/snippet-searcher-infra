@@ -1,0 +1,3 @@
+# Los scripts corren en Linux (VMs, CI): siempre LF.
+*.sh text eol=lf
+*.tftpl text eol=lf

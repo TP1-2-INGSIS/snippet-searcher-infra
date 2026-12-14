@@ -1,0 +1,33 @@
+# Copiar a terraform.tfvars (esta en .gitignore) y completar. Ver terraform/README.md.
+
+# az account show --query id -o tsv
+subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# Si la suscripcion de estudiante no deja crear en esta region, probar otra (eastus, westus2, brazilsouth...).
+location = "eastus2"
+
+# Tu clave publica personal (para entrar por SSH vos). La de deploy la genera Terraform.
+admin_ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+
+environments = {
+  dev = {
+    vm_size        = "Standard_B2s"
+    branch         = "dev"
+    env_file       = "../.env.dev" # copia de .env.dev.example, completa (esta en .gitignore)
+    duckdns_domain = "grupo-dev"   # sin .duckdns.org; tiene que coincidir con DOMAIN del .env
+  }
+  prod = {
+    vm_size        = "Standard_B2s"
+    branch         = "main"
+    env_file       = "../.env.prod" # AZURE_STORAGE_CONNECTION_STRING la completa Terraform
+    duckdns_domain = "grupo-prod"
+    blob_storage   = true
+  }
+}
+
+# Opcionales: con el token de DuckDNS cada VM apunta su dominio y pide el certificado sola.
+# duckdns_token = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Solo si las imagenes de ghcr.io son privadas: PAT (classic) con read:packages.
+# ghcr_username = "tu-usuario"
+# ghcr_token    = "ghp_..."
