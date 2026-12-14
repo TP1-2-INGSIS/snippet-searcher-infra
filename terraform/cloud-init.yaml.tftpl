@@ -1,0 +1,41 @@
+#cloud-config
+# Lo renderiza terraform/main.tf. Corre UNA vez, al crear la VM. Log: /var/log/cloud-init-output.log
+# y /var/log/snippet-searcher-bootstrap.log.
+
+# Host key fija (generada por Terraform) para que DEPLOY_KNOWN_HOSTS se conozca de antemano.
+ssh_deletekeys: true
+ssh_genkeytypes: []
+ssh_keys:
+  ed25519_private: |
+    ${indent(4, trimspace(host_private_key))}
+  ed25519_public: ${host_public_key}
+
+package_update: true
+packages:
+  - git
+  - curl
+  - ca-certificates
+  - dnsutils
+
+write_files:
+  - path: /usr/local/sbin/bootstrap-vm.sh
+    permissions: "0755"
+    owner: root:root
+    encoding: b64
+    content: ${base64encode(bootstrap_script)}
+  - path: /etc/snippet-searcher/bootstrap.conf
+    permissions: "0600"
+    owner: root:root
+    encoding: b64
+    content: ${base64encode(bootstrap_conf)}
+%{ if env_content != "" ~}
+  # .env de la VM; el bootstrap lo copia al clon del repo si ahi no hay uno.
+  - path: /etc/snippet-searcher/env
+    permissions: "0600"
+    owner: root:root
+    encoding: b64
+    content: ${base64encode("${env_content}\n")}
+%{ endif ~}
+
+runcmd:
+  - [bash, -c, "set -o pipefail; /usr/local/sbin/bootstrap-vm.sh 2>&1 | tee -a /var/log/snippet-searcher-bootstrap.log"]

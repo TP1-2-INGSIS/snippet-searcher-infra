@@ -72,12 +72,14 @@ snippet-searcher-infra/
 │       ├── 404.html             # Página de error corporativa 404
 │       └── 502.html             # Página de error 502 (Bad Gateway / upstream caído)
 ├── scripts/
+│   ├── bootstrap-vm.sh          # Prepara una VM nueva de punta a punta (lo corre cloud-init desde terraform/)
 │   ├── init-letsencrypt.sh      # Script de inicialización de certificados con DuckDNS
 │   ├── install-newrelic-infra.sh # Instala/desinstala el agente de infraestructura de New Relic en la VM
 │   ├── stack-deploy.sh          # docker stack deploy conservando la imagen que corre cada servicio (lo usa deploy.yml)
 │   ├── set-internal-token.sh    # Genera (o rota con --rotate) INTERNAL_API_TOKEN en el .env de la VM
 │   ├── rollback.sh              # Rollback de un servicio: Spec anterior o un tag (docs/rollback.md)
 │   └── nginx-https-check.sh     # CI: valida la plantilla HTTPS y los headers de seguridad
+├── terraform/                   # VMs dev/prod, red y storage en Azure (ver terraform/README.md)
 ├── docker-stack.yml             # Despliegue en Docker Swarm (Overlay network + Swarm Configs)
 ├── docker-compose.yml           # Despliegue local para desarrollo sin Swarm
 ├── .env.dev.example             # Plantilla del .env de la VM de dev
@@ -214,6 +216,9 @@ Actions > *Rollback* (ambiente, servicio y tag opcional) o `./scripts/rollback.s
 ---
 
 ## 5. Runbook: puesta en marcha manual (una vez por ambiente)
+
+> [!TIP]
+> **Automatizado:** [`terraform/`](terraform/README.md) crea las dos VMs, la red y el storage account, y corre los pasos 0 a 7 solo (`scripts/bootstrap-vm.sh` por cloud-init y `terraform/sync-github-secrets.sh` para los secrets). Este runbook queda como referencia y para arreglar una VM a mano.
 
 Repetir los pasos 1 a 6 para la VM de dev y para la de prod.
 
