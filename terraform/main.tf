@@ -5,7 +5,8 @@ locals {
   # Solo el ambiente con blob_storage = true (prod) usa el storage account real.
   blob_envs = [for k, e in var.environments : k if e.blob_storage]
 
-  bootstrap_script = file("${path.module}/../scripts/bootstrap-vm.sh")
+  # Sin "\r": en Windows git puede dejar los archivos con CRLF y bash en la VM no los soporta.
+  bootstrap_script = replace(file("${path.module}/../scripts/bootstrap-vm.sh"), "\r", "")
 
   tags = {
     project    = "snippet-searcher"
@@ -149,7 +150,7 @@ locals {
   env_content = {
     for k, e in var.environments : k => (
       e.env_file == null ? "" : join("\n", compact([
-        trimspace(file("${path.module}/${e.env_file}")),
+        trimspace(replace(file("${path.module}/${e.env_file}"), "\r", "")),
         e.blob_storage ? "\n# Agregado por terraform/: storage account real de este ambiente" : "",
         e.blob_storage ? "AZURE_STORAGE_CONNECTION_STRING='${local.blob_connection_string}'" : "",
         e.blob_storage ? "AZURE_STORAGE_CONTAINER='snippets'" : "",
